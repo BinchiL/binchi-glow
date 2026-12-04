@@ -1,0 +1,207 @@
+// Esquema de base de datos para Binchi Glow (MVP)
+// Motor: SQLite para desarrollo local rápido (compatible con migración directa a PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Usuario del sistema. Puede actuar como CLIENTE o PROFESIONAL.
+/// Roles válidos: "CLIENT" | "PROFESSIONAL"
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("CLIENT") // "CLIENT" | "PROFESSIONAL"
+  phone        String?
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relaciones
+  professionalProfile ProfessionalProfile?
+  appointments        Appointment[]        @relation("ClientAppointments")
+  reviews             Review[]             @relation("ClientReviews")
+}
+
+/// Perfil público y marca personal del profesional independiente o salón.
+/// accountType válidos: "INDEPENDENT" | "SALON"
+model ProfessionalProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  slug              String   @unique
+  brandName         String
+  accountType       String   @default("INDEPENDENT") // "INDEPENDENT" | "SALON"
+  bio               String
+  country           String   @default("Venezuela")
+  state             String
+  city              String
+  address           String?
+  offersHomeService Boolean  @default(false)
+  avatarUrl         String?
+  coverUrl          String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relaciones
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialties    ProfessionalSpecialty[]
+  services       Service[]
+  portfolioItems PortfolioItem[]
+  availabilities Availability[]
+  appointments   Appointment[]           @relation("ProfessionalAppointments")
+  reviews        Review[]                @relation("ProfessionalReviews")
+
+  @@index([city])
+  @@index([state])
+}
+
+/// Categoría o rubro de belleza (Uñas, Pestañas y Cejas, Maquillaje, Barbería, etc.)
+model Category {
+  id          String  @id @default(cuid())
+  name        String
+  slug        String  @unique
+  description String?
+  icon        String? // Nombre del icono Lucide sugerido
+
+  // Relaciones
+  specialties    ProfessionalSpecialty[]
+  services       Service[]
+  portfolioItems PortfolioItem[]
+}
+
+/// Tabla pivote muchos-a-muchos entre ProfessionalProfile y Category.
+/// Permite que un profesional sea multidisciplinario y defina nivel/certificaciones por rubro.
+/// level válidos: "BEGINNER" | "INTERMEDIATE" | "PRO" | "MASTER"
+model ProfessionalSpecialty {
+  id             String @id @default(cuid())
+  profileId      String
+  categoryId     String
+  level          String @default("PRO") // "BEGINNER" | "INTERMEDIATE" | "PRO" | "MASTER"
+  certifications String @default("") // Certificaciones separadas por salto de línea o coma
+  yearsExp       Int    @default(1)
+
+  profile  ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  category Category            @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, categoryId])
+  @@index([categoryId])
+}
+
+/// Servicio ofrecido por un profesional dentro de una categoría específica.
+model Service {
+  id              String   @id @default(cuid())
+  profileId       String
+  categoryId      String
+  name            String
+  description     String
+  price           Float
+  durationMinutes Int
+  prerequisites   String? // Ej: "Asistir sin rímel ni cremas en el contorno"
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  profile          ProfessionalProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  category         Category             @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  appointmentItems AppointmentService[]
+
+  @@index([profileId])
+  @@index([categoryId])
+}
+
+/// Elemento del portafolio visual etiquetado por categoría.
+/// Permite priorizar fotos de la especialidad que el cliente está buscando.
+model PortfolioItem {
+  id          String   @id @default(cuid())
+  profileId   String
+  categoryId  String
+  title       String
+  imageUrl    String
+  description String?
+  createdAt   DateTime @default(now())
+
+  profile  ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  category Category            @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([categoryId])
+}
+
+/// Horario laboral semanal recurrente del profesional.
+/// dayOfWeek: 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
+model Availability {
+  id        String  @id @default(cuid())
+  profileId String
+  dayOfWeek Int
+  startTime String // Formato "HH:mm" en 24h, ej: "09:00"
+  endTime   String // Formato "HH:mm" en 24h, ej: "18:00"
+  isActive  Boolean @default(true)
+
+  profile ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, dayOfWeek])
+}
+
+/// Cita o reserva creada por un cliente con un profesional.
+/// status válidos: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED"
+/// modality válidos: "STUDIO" | "HOME"
+model Appointment {
+  id            String   @id @default(cuid())
+  clientId      String
+  profileId     String
+  startAt       DateTime
+  endAt         DateTime
+  totalPrice    Float
+  totalDuration Int // Duración total en minutos
+  status        String   @default("PENDING") // "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED"
+  modality      String   @default("STUDIO") // "STUDIO" | "HOME"
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  client   User                 @relation("ClientAppointments", fields: [clientId], references: [id], onDelete: Cascade)
+  profile  ProfessionalProfile  @relation("ProfessionalAppointments", fields: [profileId], references: [id], onDelete: Cascade)
+  services AppointmentService[]
+  review   Review?
+
+  @@index([profileId, startAt])
+  @@index([clientId])
+}
+
+/// Detalle de servicios incluidos en una cita (soporta reservas multiservicio).
+model AppointmentService {
+  id            String @id @default(cuid())
+  appointmentId String
+  serviceId     String
+  serviceName   String
+  priceAtBook   Float
+  durationAtBook Int
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  service     Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([appointmentId])
+}
+
+/// Reseña verificada vinculada únicamente a una cita completada.
+model Review {
+  id            String   @id @default(cuid())
+  appointmentId String   @unique
+  clientId      String
+  profileId     String
+  rating        Int // 1 a 5 estrellas
+  comment       String
+  createdAt     DateTime @default(now())
+
+  appointment Appointment         @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  client      User                @relation("ClientReviews", fields: [clientId], references: [id], onDelete: Cascade)
+  profile     ProfessionalProfile @relation("ProfessionalReviews", fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+}

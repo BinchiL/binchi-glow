@@ -1,0 +1,15 @@
+# Dependencias y build
+node_modules/
+.next/
+out/
+
+# Variables de entorno y base de datos local SQLite
+.env
+.env.local
+prisma/dev.db
+prisma/dev.db-journal
+
+# Logs y sistema
+*.log
+.DS_Store
+Thumbs.db
