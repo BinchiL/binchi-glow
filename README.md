@@ -74,7 +74,10 @@ binchi-glow/
    npm run db:seed
    ```
 4. Iniciar el servidor de desarrollo:
+
    ```bash
+   #Ejecutar en la terminal
+   Url; cd C:\Users\billc\OneDrive\Documentos\GitHub\binchi-glow
    npm run dev
    ```
 5. Abrir [http://localhost:3000](http://localhost:3000).
