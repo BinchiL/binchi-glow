@@ -32,21 +32,22 @@ model User {
 /// Perfil público y marca personal del profesional independiente o salón.
 /// accountType válidos: "INDEPENDENT" | "SALON"
 model ProfessionalProfile {
-  id                String   @id @default(cuid())
-  userId            String   @unique
-  slug              String   @unique
-  brandName         String
-  accountType       String   @default("INDEPENDENT") // "INDEPENDENT" | "SALON"
-  bio               String
-  country           String   @default("Venezuela")
-  state             String
-  city              String
-  address           String?
-  offersHomeService Boolean  @default(false)
-  avatarUrl         String?
-  coverUrl          String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id                     String   @id @default(cuid())
+  userId                 String   @unique
+  slug                   String   @unique
+  brandName              String
+  accountType            String   @default("INDEPENDENT") // "INDEPENDENT" | "SALON"
+  bio                    String
+  country                String   @default("Venezuela")
+  state                  String
+  city                   String
+  address                String?
+  offersHomeService      Boolean  @default(false)
+  avatarUrl              String?
+  coverUrl               String?
+  hasCompletedOnboarding Boolean  @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   // Relaciones
   user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -79,12 +80,15 @@ model Category {
 /// Permite que un profesional sea multidisciplinario y defina nivel/certificaciones por rubro.
 /// level válidos: "BEGINNER" | "INTERMEDIATE" | "PRO" | "MASTER"
 model ProfessionalSpecialty {
-  id             String @id @default(cuid())
-  profileId      String
-  categoryId     String
-  level          String @default("PRO") // "BEGINNER" | "INTERMEDIATE" | "PRO" | "MASTER"
-  certifications String @default("") // Certificaciones separadas por salto de línea o coma
-  yearsExp       Int    @default(1)
+  id              String  @id @default(cuid())
+  profileId       String
+  categoryId      String
+  level           String  @default("PRO") // "BEGINNER" | "INTERMEDIATE" | "PRO" | "MASTER"
+  certifications  String  @default("") // Certificaciones separadas por salto de línea o coma
+  certificateName String? // Título o institución del certificado opcional
+  certificateUrl  String? // Archivo o imagen del certificado opcional
+  extraDetails    String  @default("{}") // JSON con campos específicos de la especialidad
+  yearsExp        Int     @default(1)
 
   profile  ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   category Category            @relation(fields: [categoryId], references: [id], onDelete: Cascade)
@@ -123,6 +127,7 @@ model PortfolioItem {
   categoryId  String
   title       String
   imageUrl    String
+  imagesJson  String   @default("[]") // JSON array de 1 a 5 URLs de imágenes
   description String?
   createdAt   DateTime @default(now())
 
@@ -136,12 +141,13 @@ model PortfolioItem {
 /// Horario laboral semanal recurrente del profesional.
 /// dayOfWeek: 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
 model Availability {
-  id        String  @id @default(cuid())
-  profileId String
-  dayOfWeek Int
-  startTime String // Formato "HH:mm" en 24h, ej: "09:00"
-  endTime   String // Formato "HH:mm" en 24h, ej: "18:00"
-  isActive  Boolean @default(true)
+  id                String  @id @default(cuid())
+  profileId         String
+  dayOfWeek         Int
+  startTime         String // Formato "HH:mm" en 24h, ej: "09:00"
+  endTime           String // Formato "HH:mm" en 24h, ej: "18:00"
+  blockedRangesJson String  @default("[]") // JSON array de { startTime, endTime, reason? }
+  isActive          Boolean @default(true)
 
   profile ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 

@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    container_name: binchi-glow-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: "file:/app/data/dev.db"
+      NEXTAUTH_URL: "${NEXTAUTH_URL:-http://localhost:3000}"
+      NEXTAUTH_SECRET: "${NEXTAUTH_SECRET:-binchi-glow-docker-secret-cambiar-en-produccion}"
+    volumes:
+      - binchi_data:/app/data
+      - binchi_uploads:/app/uploads
+
+volumes:
+  binchi_data:
+  binchi_uploads:

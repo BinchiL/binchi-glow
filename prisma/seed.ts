@@ -133,6 +133,7 @@ async function main() {
       city: "Barquisimeto",
       address: "Urb. Nueva Segovia, Calle 4 con Carrera 2, Edif. Aura Piso 2",
       offersHomeService: true,
+      hasCompletedOnboarding: true,
       avatarUrl:
         "https://images.unsplash.com/photo-1580618672591-eb180b1a973f?auto=format&fit=crop&w=500&q=80",
       coverUrl:
@@ -167,6 +168,11 @@ async function main() {
             description: "Set almendrado en tono lechoso con encapsulado sutil en oro.",
             imageUrl:
               "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1632345031435-8727f6897d53?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1519014816548-bf5fe059798b?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
           {
             categoryId: categories["unas"].id,
@@ -252,7 +258,7 @@ async function main() {
     },
   });
 
-  // Horario Lunes a Sábado para Valeria (09:00 a 18:00)
+      // Horario Lunes a Sábado para Valeria (09:00 a 18:00 con almuerzo 12:30-13:30)
   for (const day of [1, 2, 3, 4, 5, 6]) {
     await prisma.availability.create({
       data: {
@@ -260,6 +266,9 @@ async function main() {
         dayOfWeek: day,
         startTime: "09:00",
         endTime: "18:00",
+        blockedRangesJson: JSON.stringify([
+          { startTime: "12:30", endTime: "13:30", reason: "Almuerzo" },
+        ]),
         isActive: true,
       },
     });
@@ -288,6 +297,7 @@ async function main() {
       city: "Carúpano",
       address: "Av. Independencia, C.C. Costa Azul Local 4",
       offersHomeService: false,
+      hasCompletedOnboarding: true,
       avatarUrl:
         "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=500&q=80",
       coverUrl:
@@ -386,6 +396,7 @@ async function main() {
       city: "Acarigua",
       address: "Av. Eduardo Chollet, Centro Profesional Las Palmas, Cons. 8",
       offersHomeService: false,
+      hasCompletedOnboarding: true,
       avatarUrl:
         "https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=500&q=80",
       coverUrl:
@@ -497,6 +508,7 @@ async function main() {
       city: "Caracas",
       address: "Las Mercedes, Calle París, Quinta Atelier, Piso 1",
       offersHomeService: true,
+      hasCompletedOnboarding: true,
       avatarUrl:
         "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=500&q=80",
       coverUrl:

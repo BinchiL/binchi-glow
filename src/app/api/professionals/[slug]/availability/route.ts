@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { computeAvailableSlots } from "@/lib/availability";
+import { computeAvailableSlots, parseBlockedRanges } from "@/lib/availability";
 
 /**
  * GET /api/professionals/[slug]/availability?date=YYYY-MM-DD&duration=90
@@ -73,6 +73,7 @@ export async function GET(
       dateStr,
       startTime: availability.startTime,
       endTime: availability.endTime,
+      blockedRanges: parseBlockedRanges(availability.blockedRangesJson),
       durationMinutes: duration,
       existingAppointments,
     });

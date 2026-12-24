@@ -8,6 +8,7 @@ out/
 .env.local
 prisma/dev.db
 prisma/dev.db-journal
+uploads/
 
 # Logs y sistema
 *.log

@@ -71,6 +71,7 @@ export async function PUT(req: Request) {
       offersHomeService,
       avatarUrl,
       coverUrl,
+      hasCompletedOnboarding,
       specialties,
       availabilities,
     } = body;
@@ -88,6 +89,9 @@ export async function PUT(req: Request) {
         ...(offersHomeService !== undefined ? { offersHomeService: Boolean(offersHomeService) } : {}),
         ...(avatarUrl !== undefined ? { avatarUrl: avatarUrl?.trim() || null } : {}),
         ...(coverUrl !== undefined ? { coverUrl: coverUrl?.trim() || null } : {}),
+        ...(hasCompletedOnboarding !== undefined
+          ? { hasCompletedOnboarding: Boolean(hasCompletedOnboarding) }
+          : {}),
       },
     });
 
@@ -99,13 +103,29 @@ export async function PUT(req: Request) {
 
       if (specialties.length > 0) {
         await prisma.professionalSpecialty.createMany({
-          data: specialties.map((sp: { categoryId: string; level: string; certifications?: string; yearsExp?: number }) => ({
-            profileId: profile.id,
-            categoryId: sp.categoryId,
-            level: sp.level || "PRO",
-            certifications: sp.certifications || "",
-            yearsExp: Number(sp.yearsExp) || 1,
-          })),
+          data: specialties.map(
+            (sp: {
+              categoryId: string;
+              level: string;
+              certifications?: string;
+              certificateName?: string | null;
+              certificateUrl?: string | null;
+              extraDetails?: Record<string, string> | string;
+              yearsExp?: number;
+            }) => ({
+              profileId: profile.id,
+              categoryId: sp.categoryId,
+              level: sp.level || "PRO",
+              certifications: sp.certifications || "",
+              certificateName: sp.certificateName?.trim() || null,
+              certificateUrl: sp.certificateUrl?.trim() || null,
+              extraDetails:
+                typeof sp.extraDetails === "string"
+                  ? sp.extraDetails
+                  : JSON.stringify(sp.extraDetails || {}),
+              yearsExp: Number(sp.yearsExp) || 1,
+            })
+          ),
         });
       }
     }
@@ -113,6 +133,12 @@ export async function PUT(req: Request) {
     // Sincronizar disponibilidad semanal si se envió
     if (Array.isArray(availabilities)) {
       for (const av of availabilities) {
+        const blockedJson = Array.isArray(av.blockedRanges)
+          ? JSON.stringify(av.blockedRanges)
+          : typeof av.blockedRangesJson === "string"
+            ? av.blockedRangesJson
+            : "[]";
+
         await prisma.availability.upsert({
           where: {
             profileId_dayOfWeek: {
@@ -123,6 +149,7 @@ export async function PUT(req: Request) {
           update: {
             startTime: av.startTime,
             endTime: av.endTime,
+            blockedRangesJson: blockedJson,
             isActive: Boolean(av.isActive),
           },
           create: {
@@ -130,6 +157,7 @@ export async function PUT(req: Request) {
             dayOfWeek: Number(av.dayOfWeek),
             startTime: av.startTime,
             endTime: av.endTime,
+            blockedRangesJson: blockedJson,
             isActive: Boolean(av.isActive),
           },
         });

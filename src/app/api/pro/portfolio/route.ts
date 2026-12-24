@@ -23,10 +23,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Perfil no encontrado." }, { status: 404 });
     }
 
-    const { categoryId, title, imageUrl, description } = await req.json();
-    if (!categoryId || !title?.trim() || !imageUrl?.trim()) {
+    const { categoryId, title, imageUrl, images, description } = await req.json();
+
+    const rawImages: string[] = Array.isArray(images)
+      ? images.map((u: unknown) => (typeof u === "string" ? u.trim() : "")).filter(Boolean)
+      : [];
+
+    if (rawImages.length === 0 && typeof imageUrl === "string" && imageUrl.trim()) {
+      rawImages.push(imageUrl.trim());
+    }
+
+    const limitedImages = rawImages.slice(0, 5);
+
+    if (!categoryId || !title?.trim() || limitedImages.length === 0) {
       return NextResponse.json(
-        { error: "Categoría, título y URL de imagen son obligatorios." },
+        { error: "Categoría, título y al menos una imagen son obligatorios." },
         { status: 400 }
       );
     }
@@ -36,7 +47,8 @@ export async function POST(req: Request) {
         profileId: profile.id,
         categoryId,
         title: title.trim(),
-        imageUrl: imageUrl.trim(),
+        imageUrl: limitedImages[0],
+        imagesJson: JSON.stringify(limitedImages),
         description: description?.trim() || null,
       },
       include: { category: true },

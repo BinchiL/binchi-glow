@@ -56,7 +56,22 @@ binchi-glow/
 └── tailwind.config.ts
 ```
 
-## Puesta en Marcha Local
+## Puesta en Marcha con Docker (Recomendado para probar desde GitHub)
+
+> **Requisito:** Tener instalado **Docker Desktop** (o Docker Engine + Docker Compose).
+
+1. Clonar el repositorio y entrar a la carpeta:
+   ```bash
+   git clone <url-del-repositorio>
+   cd binchi-glow
+   ```
+2. Levantar el proyecto con un solo comando:
+   ```bash
+   docker compose up --build
+   ```
+   Docker instalará todo, creará la base de datos SQLite, cargará los datos semilla automáticamente y abrirá la app en [http://localhost:3000](http://localhost:3000).
+
+## Puesta en Marcha Local (Sin Docker)
 
 > **Requisito:** Tener instalado **Node.js 18+** (`node -v` y `npm -v`).
 

@@ -17,8 +17,12 @@ import {
   AlertCircle,
   Sparkles,
   Image as ImageIcon,
+  FileText,
 } from "lucide-react";
 import { SPECIALTY_LEVELS, SpecialtyLevelKey, DAYS_OF_WEEK } from "@/lib/constants";
+import { calculateScheduleSummary, parseBlockedRanges } from "@/lib/availability";
+import { getSpecialtyFields, parseExtraDetails } from "@/lib/specialty-fields";
+import { PortfolioCarousel } from "@/components/PortfolioCarousel";
 
 interface Category {
   id: string;
@@ -30,6 +34,9 @@ interface Specialty {
   id: string;
   level: string;
   certifications: string;
+  certificateName?: string | null;
+  certificateUrl?: string | null;
+  extraDetails?: string | null;
   yearsExp: number;
   category: Category;
 }
@@ -50,6 +57,7 @@ interface PortfolioItem {
   categoryId: string;
   title: string;
   imageUrl: string;
+  imagesJson?: string | null;
   description: string | null;
   category: Category;
 }
@@ -58,6 +66,7 @@ interface AvailabilityItem {
   dayOfWeek: number;
   startTime: string;
   endTime: string;
+  blockedRangesJson?: string | null;
   isActive: boolean;
 }
 
@@ -326,17 +335,26 @@ export function ProfessionalBookingView({
             {professional.bio}
           </p>
 
-          {/* Horario resumido */}
+          {/* Horario resumido (restando horas no laborables) */}
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-4 text-xs text-ink-muted">
             <span className="font-medium text-ink-secondary">Horario:</span>
             {professional.availabilities.map((av) => {
               const day = DAYS_OF_WEEK.find((d) => d.value === av.dayOfWeek);
+              const summary = calculateScheduleSummary(
+                av.startTime,
+                av.endTime,
+                parseBlockedRanges(av.blockedRangesJson)
+              );
+              if (summary.availableIntervals.length === 0) return null;
               return (
                 <span
                   key={av.dayOfWeek}
                   className="rounded-md border border-line-subtle bg-bg-elevated px-2 py-0.5"
                 >
-                  {day?.short}: {av.startTime}–{av.endTime}
+                  {day?.short}:{" "}
+                  {summary.availableIntervals
+                    .map((iv) => `${iv.startTime}–${iv.endTime}`)
+                    .join(", ")}
                 </span>
               );
             })}
@@ -408,6 +426,43 @@ export function ProfessionalBookingView({
                     ))}
                   </ul>
                 )}
+
+                {(activeSpecialty.certificateName || activeSpecialty.certificateUrl) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gold/20 pt-3 text-xs">
+                    <span className="font-medium text-ink-primary">
+                      Certificado: {activeSpecialty.certificateName || "Documento adjunto"}
+                    </span>
+                    {activeSpecialty.certificateUrl && (
+                      <a
+                        href={activeSpecialty.certificateUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-gold/40 bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold-light hover:bg-gold/20"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        Ver certificado
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {(() => {
+                  const details = parseExtraDetails(activeSpecialty.extraDetails);
+                  const fields = getSpecialtyFields(activeSpecialty.category.slug).filter(
+                    (f) => details[f.key]?.trim()
+                  );
+                  if (fields.length === 0) return null;
+                  return (
+                    <div className="mt-3 grid gap-2 border-t border-gold/20 pt-3 sm:grid-cols-2">
+                      {fields.map((f) => (
+                        <div key={f.key} className="text-xs">
+                          <span className="font-medium text-gold-light">{f.label}: </span>
+                          <span className="text-ink-secondary">{details[f.key]}</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -487,7 +542,6 @@ export function ProfessionalBookingView({
             {/* Portafolio Etiquetado */}
             <section>
               <div className="mb-4 flex items-center gap-2">
-                <ImageIcon className="h-5 w-5 text-gold" />
                 <h2 className="font-serif text-xl font-semibold text-ink-primary">
                   Portafolio de trabajos
                 </h2>
@@ -498,29 +552,38 @@ export function ProfessionalBookingView({
                 </p>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {visiblePortfolio.map((item) => (
-                    <div
-                      key={item.id}
-                      className="overflow-hidden rounded-2xl border border-line-subtle bg-bg-secondary"
-                    >
-                      <div className="relative h-52">
-                        <img
-                          src={item.imageUrl}
-                          alt={item.title}
-                          className="h-full w-full object-cover"
+                  {visiblePortfolio.map((item) => {
+                    let images: string[] = [];
+                    try {
+                      const parsed = JSON.parse(item.imagesJson || "[]");
+                      if (Array.isArray(parsed)) images = parsed.filter(Boolean);
+                    } catch {
+                      images = [];
+                    }
+                    if (images.length === 0 && item.imageUrl) {
+                      images = [item.imageUrl];
+                    }
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="overflow-hidden rounded-2xl border border-line-subtle bg-bg-secondary"
+                      >
+                        <PortfolioCarousel
+                          images={images}
+                          title={item.title}
+                          categoryName={item.category.name}
+                          heightClass="h-56"
                         />
-                        <span className="absolute top-2.5 left-2.5 rounded-full bg-black/75 px-2.5 py-0.5 text-[11px] font-medium text-gold-light backdrop-blur-sm">
-                          {item.category.name}
-                        </span>
+                        <div className="p-3.5">
+                          <p className="text-sm font-medium text-ink-primary">{item.title}</p>
+                          {item.description && (
+                            <p className="mt-1 text-xs text-ink-secondary">{item.description}</p>
+                          )}
+                        </div>
                       </div>
-                      <div className="p-3.5">
-                        <p className="text-sm font-medium text-ink-primary">{item.title}</p>
-                        {item.description && (
-                          <p className="mt-1 text-xs text-ink-secondary">{item.description}</p>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

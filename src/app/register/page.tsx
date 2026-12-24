@@ -4,7 +4,8 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Sparkles, User, Briefcase } from "lucide-react";
+import { Sparkles, User, Briefcase, Eye, EyeOff } from "lucide-react";
+import { VENEZUELA_STATES, getCitiesByState } from "@/lib/venezuela-geo";
 
 /**
  * Página de registro diferenciando Cliente y Profesional (Independiente o Salón).
@@ -15,13 +16,22 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState("");
 
   // Campos adicionales para profesional
   const [brandName, setBrandName] = useState("");
   const [accountType, setAccountType] = useState<"INDEPENDENT" | "SALON">("INDEPENDENT");
-  const [city, setCity] = useState("Barquisimeto");
   const [state, setState] = useState("Lara");
+  const [city, setCity] = useState("Barquisimeto");
+
+  const availableCities = getCitiesByState(state);
+
+  function handleStateChange(newState: string) {
+    setState(newState);
+    const cities = getCitiesByState(newState);
+    setCity(cities[0] || "");
+  }
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -59,7 +69,7 @@ export default function RegisterPage() {
         redirect: false,
       });
 
-      router.push(role === "PROFESSIONAL" ? "/dashboard/pro" : "/dashboard/client");
+      router.push(role === "PROFESSIONAL" ? "/dashboard/pro?onboarding=1" : "/dashboard/client");
       router.refresh();
     } catch {
       setError("Error de conexión al registrar.");
@@ -167,15 +177,25 @@ export default function RegisterPage() {
             <label className="mb-1 block text-xs font-medium text-ink-secondary">
               Contraseña (mínimo 6 caracteres)
             </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3.5 py-2.5 text-sm text-ink-primary focus:border-gold focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-line-strong bg-bg-elevated py-2.5 pl-3.5 pr-11 text-sm text-ink-primary focus:border-gold focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                className="absolute right-3 top-2.5 rounded-md p-0.5 text-gold transition hover:text-gold-light"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           {role === "PROFESSIONAL" && (
@@ -219,30 +239,38 @@ export default function RegisterPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-ink-secondary">
-                    Ciudad
+                    Estado
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Barquisimeto"
+                    value={state}
+                    onChange={(e) => handleStateChange(e.target.value)}
                     className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3 py-2 text-sm text-ink-primary focus:border-gold focus:outline-none"
-                  />
+                  >
+                    {VENEZUELA_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-ink-secondary">
-                    Estado / Región
+                    Ciudad
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
-                    value={state}
-                    onChange={(e) => setState(e.target.value)}
-                    placeholder="Lara"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
                     className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3 py-2 text-sm text-ink-primary focus:border-gold focus:outline-none"
-                  />
+                  >
+                    {availableCities.map((ct) => (
+                      <option key={ct} value={ct}>
+                        {ct}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>

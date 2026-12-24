@@ -15,12 +15,27 @@ import {
   Plus,
   ExternalLink,
   Pencil,
+  Upload,
+  HelpCircle,
+  FileText,
+  X,
+  Ban,
 } from "lucide-react";
 import {
   APPOINTMENT_STATUS,
   AppointmentStatusKey,
   DAYS_OF_WEEK,
 } from "@/lib/constants";
+import { VENEZUELA_STATES, getCitiesByState } from "@/lib/venezuela-geo";
+import { getSpecialtyFields, parseExtraDetails } from "@/lib/specialty-fields";
+import {
+  BlockedRange,
+  calculateScheduleSummary,
+  formatDurationHours,
+  parseBlockedRanges,
+} from "@/lib/availability";
+import { PortfolioCarousel } from "@/components/PortfolioCarousel";
+import { ProOnboardingModal } from "@/components/ProOnboardingModal";
 
 interface Category {
   id: string;
@@ -33,6 +48,9 @@ interface SpecialtyForm {
   level: string;
   yearsExp: number;
   certifications: string;
+  certificateName: string;
+  certificateUrl: string;
+  extraDetails: Record<string, string>;
 }
 
 interface ServiceItem {
@@ -52,8 +70,17 @@ interface PortfolioItem {
   categoryId: string;
   title: string;
   imageUrl: string;
+  imagesJson?: string;
   description: string | null;
   category: Category;
+}
+
+interface ScheduleDayForm {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  isActive: boolean;
+  blockedRanges: BlockedRange[];
 }
 
 interface ProAppointment {
@@ -82,6 +109,8 @@ export default function ProfessionalDashboardPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("APPOINTMENTS");
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
 
   // Datos maestros
   const [categories, setCategories] = useState<Category[]>([]);
@@ -111,17 +140,15 @@ export default function ProfessionalDashboardPage() {
   const [srvDuration, setSrvDuration] = useState("60");
   const [srvPrereq, setSrvPrereq] = useState("");
 
-  // Estado de Portafolio
+  // Estado de Portafolio (1 obligatoria + hasta 4 opcionales = máximo 5)
   const [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
   const [portCategoryId, setPortCategoryId] = useState("");
   const [portTitle, setPortTitle] = useState("");
-  const [portImageUrl, setPortImageUrl] = useState("");
+  const [portImages, setPortImages] = useState<string[]>([""]);
   const [portDesc, setPortDesc] = useState("");
 
   // Estado de Horario Semanal
-  const [schedule, setSchedule] = useState<
-    { dayOfWeek: number; startTime: string; endTime: string; isActive: boolean }[]
-  >([]);
+  const [schedule, setSchedule] = useState<ScheduleDayForm[]>([]);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -159,12 +186,22 @@ export default function ProfessionalDashboardPage() {
         setBrandName(profile.brandName);
         setAccountType(profile.accountType);
         setBio(profile.bio);
-        setCity(profile.city);
-        setState(profile.state);
+        const initialState = VENEZUELA_STATES.includes(profile.state)
+          ? profile.state
+          : "Lara";
+        const stateCities = getCitiesByState(initialState);
+        const initialCity = stateCities.includes(profile.city)
+          ? profile.city
+          : stateCities[0] || profile.city;
+        setState(initialState);
+        setCity(initialCity);
         setAddress(profile.address || "");
         setOffersHomeService(profile.offersHomeService);
         setAvatarUrl(profile.avatarUrl || "");
         setCoverUrl(profile.coverUrl || "");
+        if (!profile.hasCompletedOnboarding) {
+          setShowOnboarding(true);
+        }
         setSpecialties(
           profile.specialties.map(
             (sp: {
@@ -172,24 +209,34 @@ export default function ProfessionalDashboardPage() {
               level: string;
               yearsExp: number;
               certifications: string;
+              certificateName?: string | null;
+              certificateUrl?: string | null;
+              extraDetails?: string | null;
             }) => ({
               categoryId: sp.categoryId,
               level: sp.level,
               yearsExp: sp.yearsExp,
               certifications: sp.certifications,
+              certificateName: sp.certificateName || "",
+              certificateUrl: sp.certificateUrl || "",
+              extraDetails: parseExtraDetails(sp.extraDetails),
             })
           )
         );
         setServices(profile.services || []);
         setPortfolio(profile.portfolioItems || []);
 
-        // Inicializar los 7 días de la semana
-        const avMap = new Map<number, { startTime: string; endTime: string; isActive: boolean }>();
+        // Inicializar los 7 días de la semana con sus horas bloqueadas
+        const avMap = new Map<
+          number,
+          { startTime: string; endTime: string; isActive: boolean; blockedRanges: BlockedRange[] }
+        >();
         for (const av of profile.availabilities || []) {
           avMap.set(av.dayOfWeek, {
             startTime: av.startTime,
             endTime: av.endTime,
             isActive: av.isActive,
+            blockedRanges: parseBlockedRanges(av.blockedRangesJson),
           });
         }
         setSchedule(
@@ -200,6 +247,7 @@ export default function ProfessionalDashboardPage() {
               startTime: existing?.startTime ?? "09:00",
               endTime: existing?.endTime ?? "18:00",
               isActive: existing?.isActive ?? false,
+              blockedRanges: existing?.blockedRanges ?? [],
             };
           })
         );
@@ -239,8 +287,53 @@ export default function ProfessionalDashboardPage() {
     setSpecialties((prev) => {
       const exists = prev.some((s) => s.categoryId === categoryId);
       if (exists) return prev.filter((s) => s.categoryId !== categoryId);
-      return [...prev, { categoryId, level: "PRO", yearsExp: 2, certifications: "" }];
+      return [
+        ...prev,
+        {
+          categoryId,
+          level: "PRO",
+          yearsExp: 2,
+          certifications: "",
+          certificateName: "",
+          certificateUrl: "",
+          extraDetails: {},
+        },
+      ];
     });
+  }
+
+  async function uploadDeviceFile(file: File, fieldKey: string): Promise<string | null> {
+    setUploadingField(fieldKey);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.error || "No se pudo subir el archivo.");
+        return null;
+      }
+      return data.url as string;
+    } catch {
+      notify("Error de conexión al subir el archivo.");
+      return null;
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  async function handleCloseOnboarding(markCompleted: boolean) {
+    setShowOnboarding(false);
+    if (markCompleted) {
+      await fetch("/api/pro/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hasCompletedOnboarding: true }),
+      });
+    }
   }
 
   async function saveProfileAndSpecialties(e: React.FormEvent) {
@@ -330,13 +423,20 @@ export default function ProfessionalDashboardPage() {
 
   async function handleAddPortfolio(e: React.FormEvent) {
     e.preventDefault();
+    const validImages = portImages.map((u) => u.trim()).filter(Boolean);
+    if (validImages.length === 0) {
+      notify("La primera foto del portafolio es obligatoria.");
+      return;
+    }
+
     const res = await fetch("/api/pro/portfolio", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         categoryId: portCategoryId,
         title: portTitle,
-        imageUrl: portImageUrl,
+        imageUrl: validImages[0],
+        images: validImages.slice(0, 5),
         description: portDesc,
       }),
     });
@@ -344,9 +444,12 @@ export default function ProfessionalDashboardPage() {
       const { item } = await res.json();
       setPortfolio((prev) => [item, ...prev]);
       setPortTitle("");
-      setPortImageUrl("");
+      setPortImages([""]);
       setPortDesc("");
-      notify("Foto agregada al portafolio.");
+      notify("Trabajo agregado al portafolio.");
+    } else {
+      const err = await res.json().catch(() => ({}));
+      notify(err.error || "No se pudo agregar el trabajo.");
     }
   }
 
@@ -373,6 +476,13 @@ export default function ProfessionalDashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      {showOnboarding && (
+        <ProOnboardingModal
+          onSelectTab={(tab) => setActiveTab(tab)}
+          onClose={handleCloseOnboarding}
+        />
+      )}
+
       {/* Cabecera */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -384,15 +494,26 @@ export default function ProfessionalDashboardPage() {
           </p>
         </div>
 
-        {slug && (
-          <Link
-            href={`/pro/${slug}`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-gold/50 bg-gold/10 px-4 py-2 text-xs font-semibold text-gold-light hover:bg-gold/20"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowOnboarding(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line-strong bg-bg-secondary px-3.5 py-2 text-xs font-semibold text-ink-primary hover:border-gold/50 hover:text-gold-light"
           >
-            Ver mi perfil público
-            <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
-        )}
+            <HelpCircle className="h-3.5 w-3.5 text-gold" />
+            Guía rápida
+          </button>
+
+          {slug && (
+            <Link
+              href={`/pro/${slug}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-gold/50 bg-gold/10 px-4 py-2 text-xs font-semibold text-gold-light hover:bg-gold/20"
+            >
+              Ver mi perfil público
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
       </div>
 
       {feedback && (
@@ -599,26 +720,39 @@ export default function ProfessionalDashboardPage() {
 
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
+                <label className="mb-1 block text-xs text-ink-secondary">Estado</label>
+                <select
+                  required
+                  value={state}
+                  onChange={(e) => {
+                    const nextState = e.target.value;
+                    setState(nextState);
+                    const nextCities = getCitiesByState(nextState);
+                    setCity(nextCities[0] || "");
+                  }}
+                  className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3.5 py-2 text-sm text-ink-primary focus:border-gold focus:outline-none"
+                >
+                  {VENEZUELA_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="mb-1 block text-xs text-ink-secondary">Ciudad</label>
-                <input
-                  type="text"
+                <select
                   required
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3.5 py-2 text-sm text-ink-primary focus:border-gold focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-ink-secondary">
-                  Estado / Región
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={state}
-                  onChange={(e) => setState(e.target.value)}
-                  className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3.5 py-2 text-sm text-ink-primary focus:border-gold focus:outline-none"
-                />
+                >
+                  {getCitiesByState(state).map((ct) => (
+                    <option key={ct} value={ct}>
+                      {ct}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="mb-1 block text-xs text-ink-secondary">
@@ -634,29 +768,94 @@ export default function ProfessionalDashboardPage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs text-ink-secondary">
-                  URL Foto de Perfil (Avatar)
+              <div className="rounded-xl border border-line-subtle bg-bg-elevated/60 p-4">
+                <label className="mb-2 block text-xs font-medium text-ink-secondary">
+                  Foto de Perfil (Avatar) desde tu dispositivo
                 </label>
-                <input
-                  type="url"
-                  value={avatarUrl}
-                  onChange={(e) => setAvatarUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3.5 py-2 text-sm text-ink-primary focus:border-gold focus:outline-none"
-                />
+                <div className="flex items-center gap-3">
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt="Avatar"
+                      className="h-14 w-14 rounded-xl border border-gold/40 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-dashed border-line-strong text-ink-muted">
+                      <ImageIcon className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="flex flex-1 flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gold/50 bg-gold/10 px-3 py-2 text-xs font-semibold text-gold-light hover:bg-gold/20">
+                      <Upload className="h-3.5 w-3.5" />
+                      {uploadingField === "avatar" ? "Subiendo..." : "Subir foto"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const url = await uploadDeviceFile(file, "avatar");
+                          if (url) setAvatarUrl(url);
+                        }}
+                      />
+                    </label>
+                    {avatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setAvatarUrl("")}
+                        className="rounded-lg border border-line-strong px-2.5 py-1.5 text-xs text-ink-muted hover:text-rose-400"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-ink-secondary">
-                  URL Portada (Banner)
+
+              <div className="rounded-xl border border-line-subtle bg-bg-elevated/60 p-4">
+                <label className="mb-2 block text-xs font-medium text-ink-secondary">
+                  Foto de Portada (Banner) desde tu dispositivo
                 </label>
-                <input
-                  type="url"
-                  value={coverUrl}
-                  onChange={(e) => setCoverUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3.5 py-2 text-sm text-ink-primary focus:border-gold focus:outline-none"
-                />
+                <div className="flex items-center gap-3">
+                  {coverUrl ? (
+                    <img
+                      src={coverUrl}
+                      alt="Portada"
+                      className="h-14 w-24 rounded-xl border border-gold/40 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-24 items-center justify-center rounded-xl border border-dashed border-line-strong text-ink-muted">
+                      <ImageIcon className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="flex flex-1 flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gold/50 bg-gold/10 px-3 py-2 text-xs font-semibold text-gold-light hover:bg-gold/20">
+                      <Upload className="h-3.5 w-3.5" />
+                      {uploadingField === "cover" ? "Subiendo..." : "Subir portada"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const url = await uploadDeviceFile(file, "cover");
+                          if (url) setCoverUrl(url);
+                        }}
+                      />
+                    </label>
+                    {coverUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCoverUrl("")}
+                        className="rounded-lg border border-line-strong px-2.5 py-1.5 text-xs text-ink-muted hover:text-rose-400"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -705,71 +904,207 @@ export default function ProfessionalDashboardPage() {
                     </label>
 
                     {selected && (
-                      <div className="mt-3 grid gap-3 border-t border-line-subtle pt-3 sm:grid-cols-3">
-                        <div>
-                          <label className="mb-1 block text-[11px] text-ink-muted">
-                            Nivel
-                          </label>
-                          <select
-                            value={selected.level}
-                            onChange={(e) =>
-                              setSpecialties((prev) =>
-                                prev.map((s) =>
-                                  s.categoryId === cat.id
-                                    ? { ...s, level: e.target.value }
-                                    : s
+                      <div className="mt-3 space-y-4 border-t border-line-subtle pt-3">
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <div>
+                            <label className="mb-1 block text-[11px] text-ink-muted">
+                              Nivel
+                            </label>
+                            <select
+                              value={selected.level}
+                              onChange={(e) =>
+                                setSpecialties((prev) =>
+                                  prev.map((s) =>
+                                    s.categoryId === cat.id
+                                      ? { ...s, level: e.target.value }
+                                      : s
+                                  )
                                 )
-                              )
-                            }
-                            className="w-full rounded-lg border border-line-strong bg-bg-elevated px-2.5 py-1.5 text-xs text-ink-primary"
-                          >
-                            <option value="BEGINNER">Principiante</option>
-                            <option value="INTERMEDIATE">Intermedio</option>
-                            <option value="PRO">Pro</option>
-                            <option value="MASTER">Máster / Certificado</option>
-                          </select>
+                              }
+                              className="w-full rounded-lg border border-line-strong bg-bg-elevated px-2.5 py-1.5 text-xs text-ink-primary"
+                            >
+                              <option value="BEGINNER">Principiante</option>
+                              <option value="INTERMEDIATE">Intermedio</option>
+                              <option value="PRO">Pro</option>
+                              <option value="MASTER">Máster / Certificado</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-[11px] text-ink-muted">
+                              Años de experiencia
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={selected.yearsExp}
+                              onChange={(e) =>
+                                setSpecialties((prev) =>
+                                  prev.map((s) =>
+                                    s.categoryId === cat.id
+                                      ? { ...s, yearsExp: Number(e.target.value) }
+                                      : s
+                                  )
+                                )
+                              }
+                              className="w-full rounded-lg border border-line-strong bg-bg-elevated px-2.5 py-1.5 text-xs text-ink-primary"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-[11px] text-ink-muted">
+                              Certificaciones (una por línea)
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={selected.certifications}
+                              onChange={(e) =>
+                                setSpecialties((prev) =>
+                                  prev.map((s) =>
+                                    s.categoryId === cat.id
+                                      ? { ...s, certifications: e.target.value }
+                                      : s
+                                  )
+                                )
+                              }
+                              className="w-full rounded-lg border border-line-strong bg-bg-elevated px-2.5 py-1.5 text-xs text-ink-primary"
+                            />
+                          </div>
                         </div>
 
-                        <div>
-                          <label className="mb-1 block text-[11px] text-ink-muted">
-                            Años de experiencia
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            value={selected.yearsExp}
-                            onChange={(e) =>
-                              setSpecialties((prev) =>
-                                prev.map((s) =>
-                                  s.categoryId === cat.id
-                                    ? { ...s, yearsExp: Number(e.target.value) }
-                                    : s
-                                )
-                              )
-                            }
-                            className="w-full rounded-lg border border-line-strong bg-bg-elevated px-2.5 py-1.5 text-xs text-ink-primary"
-                          />
+                        {/* Certificado Opcional (título + archivo desde dispositivo) */}
+                        <div className="rounded-lg border border-line-subtle bg-bg-primary/40 p-3">
+                          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gold">
+                            Certificado de respaldo (Opcional)
+                          </p>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] text-ink-muted">
+                                Nombre del certificado / academia (opcional)
+                              </label>
+                              <input
+                                type="text"
+                                value={selected.certificateName}
+                                onChange={(e) =>
+                                  setSpecialties((prev) =>
+                                    prev.map((s) =>
+                                      s.categoryId === cat.id
+                                        ? { ...s, certificateName: e.target.value }
+                                        : s
+                                    )
+                                  )
+                                }
+                                placeholder="Ej. Diploma Academia Glow 2025"
+                                className="w-full rounded-lg border border-line-strong bg-bg-elevated px-2.5 py-1.5 text-xs text-ink-primary"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="mb-1 block text-[11px] text-ink-muted">
+                                Archivo del certificado (imagen o PDF, opcional)
+                              </label>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-medium text-gold-light hover:bg-gold/20">
+                                  <Upload className="h-3.5 w-3.5" />
+                                  {uploadingField === `cert-${cat.id}`
+                                    ? "Subiendo..."
+                                    : selected.certificateUrl
+                                      ? "Cambiar archivo"
+                                      : "Adjuntar certificado"}
+                                  <input
+                                    type="file"
+                                    accept="image/*,.pdf"
+                                    className="hidden"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0];
+                                      if (!file) return;
+                                      const url = await uploadDeviceFile(
+                                        file,
+                                        `cert-${cat.id}`
+                                      );
+                                      if (url) {
+                                        setSpecialties((prev) =>
+                                          prev.map((s) =>
+                                            s.categoryId === cat.id
+                                              ? { ...s, certificateUrl: url }
+                                              : s
+                                          )
+                                        );
+                                      }
+                                    }}
+                                  />
+                                </label>
+                                {selected.certificateUrl && (
+                                  <>
+                                    <a
+                                      href={selected.certificateUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 text-xs text-emerald-300 underline"
+                                    >
+                                      <FileText className="h-3.5 w-3.5" />
+                                      Ver adjunto
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSpecialties((prev) =>
+                                          prev.map((s) =>
+                                            s.categoryId === cat.id
+                                              ? { ...s, certificateUrl: "" }
+                                              : s
+                                          )
+                                        )
+                                      }
+                                      className="text-xs text-rose-400 hover:underline"
+                                    >
+                                      Quitar
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
                         </div>
 
-                        <div>
-                          <label className="mb-1 block text-[11px] text-ink-muted">
-                            Certificaciones (una por línea)
-                          </label>
-                          <textarea
-                            rows={2}
-                            value={selected.certifications}
-                            onChange={(e) =>
-                              setSpecialties((prev) =>
-                                prev.map((s) =>
-                                  s.categoryId === cat.id
-                                    ? { ...s, certifications: e.target.value }
-                                    : s
-                                )
-                              )
-                            }
-                            className="w-full rounded-lg border border-line-strong bg-bg-elevated px-2.5 py-1.5 text-xs text-ink-primary"
-                          />
-                        </div>
+                        {/* Campos específicos por especialidad */}
+                        {getSpecialtyFields(cat.slug).length > 0 && (
+                          <div className="rounded-lg border border-line-subtle bg-bg-primary/40 p-3">
+                            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gold">
+                              Detalles específicos de {cat.name}
+                            </p>
+                            <div className="grid gap-3 sm:grid-cols-3">
+                              {getSpecialtyFields(cat.slug).map((field) => (
+                                <div key={field.key}>
+                                  <label className="mb-1 block text-[11px] text-ink-muted">
+                                    {field.label}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={selected.extraDetails?.[field.key] || ""}
+                                    placeholder={field.placeholder}
+                                    onChange={(e) =>
+                                      setSpecialties((prev) =>
+                                        prev.map((s) =>
+                                          s.categoryId === cat.id
+                                            ? {
+                                                ...s,
+                                                extraDetails: {
+                                                  ...s.extraDetails,
+                                                  [field.key]: e.target.value,
+                                                },
+                                              }
+                                            : s
+                                        )
+                                      )
+                                    }
+                                    className="w-full rounded-lg border border-line-strong bg-bg-elevated px-2.5 py-1.5 text-xs text-ink-primary placeholder:text-ink-muted/60"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -990,17 +1325,83 @@ export default function ProfessionalDashboardPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-ink-secondary">
-                URL de la imagen
-              </label>
-              <input
-                type="url"
-                required
-                value={portImageUrl}
-                onChange={(e) => setPortImageUrl(e.target.value)}
-                placeholder="https://images.unsplash.com/..."
-                className="w-full rounded-xl border border-line-strong bg-bg-elevated px-3 py-2 text-sm text-ink-primary"
-              />
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="text-xs text-ink-secondary">
+                  Fotos del trabajo (1 obligatoria, máx. 5)
+                </label>
+                {portImages.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setPortImages((prev) => [...prev, ""])}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-gold hover:underline"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Agregar otra foto ({portImages.length}/5)
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                {portImages.map((imgUrl, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-2.5 rounded-xl border border-line-subtle bg-bg-elevated/70 p-2.5"
+                  >
+                    {imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={`Foto ${idx + 1}`}
+                        className="h-12 w-12 shrink-0 rounded-lg border border-gold/40 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-line-strong text-ink-muted">
+                        <ImageIcon className="h-4 w-4" />
+                      </div>
+                    )}
+
+                    <div className="flex flex-1 flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/10 px-2.5 py-1.5 text-xs font-medium text-gold-light hover:bg-gold/20">
+                        <Upload className="h-3.5 w-3.5" />
+                        {uploadingField === `port-${idx}`
+                          ? "Subiendo..."
+                          : imgUrl
+                            ? `Cambiar foto ${idx + 1}`
+                            : idx === 0
+                              ? "Subir foto 1 (obligatoria)"
+                              : `Subir foto ${idx + 1} (opcional)`}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const url = await uploadDeviceFile(file, `port-${idx}`);
+                            if (url) {
+                              setPortImages((prev) =>
+                                prev.map((val, i) => (i === idx ? url : val))
+                              );
+                            }
+                          }}
+                        />
+                      </label>
+
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPortImages((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="rounded-lg p-1 text-rose-400 hover:bg-rose-950/40"
+                          title="Quitar foto"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div>
@@ -1024,108 +1425,322 @@ export default function ProfessionalDashboardPage() {
           </form>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:col-span-8">
-            {portfolio.map((item) => (
-              <div
-                key={item.id}
-                className="overflow-hidden rounded-2xl border border-line-subtle bg-bg-secondary"
-              >
-                <div className="relative h-48">
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="h-full w-full object-cover"
-                  />
-                  <span className="absolute top-2.5 left-2.5 rounded-full bg-black/75 px-2.5 py-0.5 text-[11px] text-gold-light">
-                    {item.category.name}
-                  </span>
-                  <button
-                    onClick={() => handleDeletePortfolio(item.id)}
-                    className="absolute top-2.5 right-2.5 rounded-lg bg-black/75 p-1.5 text-rose-400 hover:bg-rose-950"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+            {portfolio.map((item) => {
+              let itemImages: string[] = [];
+              try {
+                const parsed = JSON.parse(item.imagesJson || "[]");
+                if (Array.isArray(parsed)) itemImages = parsed.filter(Boolean);
+              } catch {
+                itemImages = [];
+              }
+              if (itemImages.length === 0 && item.imageUrl) {
+                itemImages = [item.imageUrl];
+              }
+
+              return (
+                <div
+                  key={item.id}
+                  className="overflow-hidden rounded-2xl border border-line-subtle bg-bg-secondary"
+                >
+                  <div className="relative">
+                    <PortfolioCarousel
+                      images={itemImages}
+                      title={item.title}
+                      categoryName={item.category.name}
+                      heightClass="h-48"
+                    />
+                    <button
+                      onClick={() => handleDeletePortfolio(item.id)}
+                      className="absolute bottom-2.5 right-2.5 z-10 rounded-lg bg-black/75 p-1.5 text-rose-400 hover:bg-rose-950"
+                      title="Eliminar trabajo"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="p-3.5">
+                    <p className="text-sm font-medium text-ink-primary">{item.title}</p>
+                    {item.description && (
+                      <p className="mt-1 text-xs text-ink-secondary">{item.description}</p>
+                    )}
+                  </div>
                 </div>
-                <div className="p-3.5">
-                  <p className="text-sm font-medium text-ink-primary">{item.title}</p>
-                  {item.description && (
-                    <p className="mt-1 text-xs text-ink-secondary">{item.description}</p>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
 
       {/* TAB 5: HORARIO SEMANAL */}
       {activeTab === "SCHEDULE" && (
-        <div className="max-w-2xl space-y-4 rounded-2xl border border-line-subtle bg-bg-secondary p-6">
-          <h2 className="font-serif text-xl font-semibold text-ink-primary">
-            Horario laboral semanal
-          </h2>
-          <p className="text-xs text-ink-secondary">
-            Define los días y horas en que recibes reservas.
-          </p>
+        <div className="max-w-3xl space-y-5 rounded-2xl border border-line-subtle bg-bg-secondary p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h2 className="font-serif text-xl font-semibold text-ink-primary">
+                Horario laboral semanal y horas no laborables
+              </h2>
+              <p className="mt-1 text-xs text-ink-secondary">
+                Define tu jornada y agrega las horas en las que NO deseas trabajar. El sistema restará
+                automáticamente esas horas para que no se muestren en tu perfil público.
+              </p>
+            </div>
 
-          <div className="space-y-2.5">
+            {(() => {
+              const weeklyTotals = schedule.reduce(
+                (acc, item) => {
+                  if (!item.isActive) return acc;
+                  const s = calculateScheduleSummary(
+                    item.startTime,
+                    item.endTime,
+                    item.blockedRanges
+                  );
+                  return {
+                    gross: acc.gross + s.grossMinutes,
+                    blocked: acc.blocked + s.blockedMinutes,
+                    net: acc.net + s.netMinutes,
+                  };
+                },
+                { gross: 0, blocked: 0, net: 0 }
+              );
+
+              return (
+                <div className="rounded-xl border border-gold/30 bg-gold/5 px-4 py-2.5 text-xs">
+                  <p className="font-semibold text-gold-light">Resumen Semanal</p>
+                  <p className="mt-0.5 text-ink-secondary">
+                    Jornada: <strong>{formatDurationHours(weeklyTotals.gross)}</strong> − No
+                    trabajadas:{" "}
+                    <strong className="text-rose-300">
+                      {formatDurationHours(weeklyTotals.blocked)}
+                    </strong>{" "}
+                    ={" "}
+                    <strong className="text-emerald-300">
+                      {formatDurationHours(weeklyTotals.net)} públicas
+                    </strong>
+                  </p>
+                </div>
+              );
+            })()}
+          </div>
+
+          <div className="space-y-3">
             {schedule.map((item) => {
               const day = DAYS_OF_WEEK.find((d) => d.value === item.dayOfWeek);
+              const summary = calculateScheduleSummary(
+                item.startTime,
+                item.endTime,
+                item.blockedRanges
+              );
+
               return (
                 <div
                   key={item.dayOfWeek}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-subtle bg-bg-elevated px-4 py-3"
+                  className="space-y-3 rounded-xl border border-line-subtle bg-bg-elevated px-4 py-3.5"
                 >
-                  <label className="flex items-center gap-2.5 text-sm font-medium text-ink-primary w-32">
-                    <input
-                      type="checkbox"
-                      checked={item.isActive}
-                      onChange={(e) =>
-                        setSchedule((prev) =>
-                          prev.map((s) =>
-                            s.dayOfWeek === item.dayOfWeek
-                              ? { ...s, isActive: e.target.checked }
-                              : s
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex w-32 items-center gap-2.5 text-sm font-medium text-ink-primary">
+                      <input
+                        type="checkbox"
+                        checked={item.isActive}
+                        onChange={(e) =>
+                          setSchedule((prev) =>
+                            prev.map((s) =>
+                              s.dayOfWeek === item.dayOfWeek
+                                ? { ...s, isActive: e.target.checked }
+                                : s
+                            )
                           )
-                        )
-                      }
-                      className="h-4 w-4 accent-gold"
-                    />
-                    {day?.label}
-                  </label>
+                        }
+                        className="h-4 w-4 accent-gold"
+                      />
+                      {day?.label}
+                    </label>
 
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="time"
-                      disabled={!item.isActive}
-                      value={item.startTime}
-                      onChange={(e) =>
-                        setSchedule((prev) =>
-                          prev.map((s) =>
-                            s.dayOfWeek === item.dayOfWeek
-                              ? { ...s, startTime: e.target.value }
-                              : s
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="time"
+                        disabled={!item.isActive}
+                        value={item.startTime}
+                        onChange={(e) =>
+                          setSchedule((prev) =>
+                            prev.map((s) =>
+                              s.dayOfWeek === item.dayOfWeek
+                                ? { ...s, startTime: e.target.value }
+                                : s
+                            )
                           )
-                        )
-                      }
-                      className="rounded-lg border border-line-strong bg-bg-primary px-2.5 py-1 text-xs text-ink-primary disabled:opacity-40"
-                    />
-                    <span className="text-xs text-ink-muted">a</span>
-                    <input
-                      type="time"
-                      disabled={!item.isActive}
-                      value={item.endTime}
-                      onChange={(e) =>
-                        setSchedule((prev) =>
-                          prev.map((s) =>
-                            s.dayOfWeek === item.dayOfWeek
-                              ? { ...s, endTime: e.target.value }
-                              : s
+                        }
+                        className="rounded-lg border border-line-strong bg-bg-primary px-2.5 py-1 text-xs text-ink-primary disabled:opacity-40"
+                      />
+                      <span className="text-xs text-ink-muted">a</span>
+                      <input
+                        type="time"
+                        disabled={!item.isActive}
+                        value={item.endTime}
+                        onChange={(e) =>
+                          setSchedule((prev) =>
+                            prev.map((s) =>
+                              s.dayOfWeek === item.dayOfWeek
+                                ? { ...s, endTime: e.target.value }
+                                : s
+                            )
                           )
-                        )
-                      }
-                      className="rounded-lg border border-line-strong bg-bg-primary px-2.5 py-1 text-xs text-ink-primary disabled:opacity-40"
-                    />
+                        }
+                        className="rounded-lg border border-line-strong bg-bg-primary px-2.5 py-1 text-xs text-ink-primary disabled:opacity-40"
+                      />
+
+                      {item.isActive && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSchedule((prev) =>
+                              prev.map((s) =>
+                                s.dayOfWeek === item.dayOfWeek
+                                  ? {
+                                      ...s,
+                                      blockedRanges: [
+                                        ...s.blockedRanges,
+                                        { startTime: "12:00", endTime: "13:00", reason: "" },
+                                      ],
+                                    }
+                                  : s
+                              )
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-700/50 bg-rose-950/30 px-2.5 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-950/60"
+                        >
+                          <Ban className="h-3 w-3" />
+                          Agregar hora no laborable
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {item.isActive && (
+                    <>
+                      {item.blockedRanges.length > 0 && (
+                        <div className="space-y-2 border-t border-line-subtle pt-2.5">
+                          <p className="text-[11px] font-medium text-rose-300">
+                            Horas que NO trabajarás este {day?.label.toLowerCase()}:
+                          </p>
+                          {item.blockedRanges.map((blk, bIdx) => (
+                            <div
+                              key={bIdx}
+                              className="flex flex-wrap items-center gap-2 rounded-lg border border-rose-900/40 bg-bg-primary/60 px-3 py-2"
+                            >
+                              <input
+                                type="time"
+                                value={blk.startTime}
+                                onChange={(e) =>
+                                  setSchedule((prev) =>
+                                    prev.map((s) =>
+                                      s.dayOfWeek === item.dayOfWeek
+                                        ? {
+                                            ...s,
+                                            blockedRanges: s.blockedRanges.map((r, i) =>
+                                              i === bIdx
+                                                ? { ...r, startTime: e.target.value }
+                                                : r
+                                            ),
+                                          }
+                                        : s
+                                    )
+                                  )
+                                }
+                                className="rounded-md border border-line-strong bg-bg-elevated px-2 py-1 text-xs text-ink-primary"
+                              />
+                              <span className="text-xs text-ink-muted">a</span>
+                              <input
+                                type="time"
+                                value={blk.endTime}
+                                onChange={(e) =>
+                                  setSchedule((prev) =>
+                                    prev.map((s) =>
+                                      s.dayOfWeek === item.dayOfWeek
+                                        ? {
+                                            ...s,
+                                            blockedRanges: s.blockedRanges.map((r, i) =>
+                                              i === bIdx
+                                                ? { ...r, endTime: e.target.value }
+                                                : r
+                                            ),
+                                          }
+                                        : s
+                                    )
+                                  )
+                                }
+                                className="rounded-md border border-line-strong bg-bg-elevated px-2 py-1 text-xs text-ink-primary"
+                              />
+                              <input
+                                type="text"
+                                value={blk.reason || ""}
+                                placeholder="Motivo (ej. Almuerzo)"
+                                onChange={(e) =>
+                                  setSchedule((prev) =>
+                                    prev.map((s) =>
+                                      s.dayOfWeek === item.dayOfWeek
+                                        ? {
+                                            ...s,
+                                            blockedRanges: s.blockedRanges.map((r, i) =>
+                                              i === bIdx
+                                                ? { ...r, reason: e.target.value }
+                                                : r
+                                            ),
+                                          }
+                                        : s
+                                    )
+                                  )
+                                }
+                                className="min-w-[140px] flex-1 rounded-md border border-line-strong bg-bg-elevated px-2.5 py-1 text-xs text-ink-primary placeholder:text-ink-muted"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSchedule((prev) =>
+                                    prev.map((s) =>
+                                      s.dayOfWeek === item.dayOfWeek
+                                        ? {
+                                            ...s,
+                                            blockedRanges: s.blockedRanges.filter(
+                                              (_, i) => i !== bIdx
+                                            ),
+                                          }
+                                        : s
+                                    )
+                                  )
+                                }
+                                className="rounded-md p-1 text-rose-400 hover:bg-rose-950/60"
+                                title="Eliminar bloqueo"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Suma / Resta clara del día y tramos públicos */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-2 text-[11px] text-ink-secondary">
+                        <span>
+                          Jornada: <strong>{formatDurationHours(summary.grossMinutes)}</strong> − No
+                          trabajadas:{" "}
+                          <strong className="text-rose-300">
+                            {formatDurationHours(summary.blockedMinutes)}
+                          </strong>{" "}
+                          ={" "}
+                          <strong className="text-emerald-300">
+                            {formatDurationHours(summary.netMinutes)} disponibles
+                          </strong>
+                        </span>
+                        <span className="text-ink-muted">
+                          Público:{" "}
+                          {summary.availableIntervals.length > 0
+                            ? summary.availableIntervals
+                                .map((iv) => `${iv.startTime}–${iv.endTime}`)
+                                .join(" · ")
+                            : "Sin horas disponibles"}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })}
