@@ -180,6 +180,11 @@ async function main() {
             description: "Nivelación con base rubber y esmaltado semipermanente.",
             imageUrl:
               "https://images.unsplash.com/photo-1632345031435-8727f6897d53?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1632345031435-8727f6897d53?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
           {
             categoryId: categories["pestanas-cejas"].id,
@@ -187,6 +192,11 @@ async function main() {
             description: "Diseño alargado y ligero con curvatura L/C.",
             imageUrl:
               "https://images.unsplash.com/photo-1583001931096-959e9a1a6223?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1583001931096-959e9a1a6223?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1580618672591-eb180b1a973f?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1512496015851-a90fb38ba796?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
           {
             categoryId: categories["maquillaje"].id,
@@ -194,6 +204,11 @@ async function main() {
             description: "Maquillaje social de larga duración para eventos.",
             imageUrl:
               "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1516975080664-ed2fc6a32937?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
         ],
       },
@@ -326,6 +341,11 @@ async function main() {
             description: "Degradado limpio a navaja con textura natural superior.",
             imageUrl:
               "https://images.unsplash.com/photo-1599351431202-1e0f0137899a?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1599351431202-1e0f0137899a?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
           {
             categoryId: categories["barberia"].id,
@@ -333,6 +353,11 @@ async function main() {
             description: "Toalla caliente con aceites esenciales y definición con navaja.",
             imageUrl:
               "https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1599351431202-1e0f0137899a?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
         ],
       },
@@ -425,6 +450,11 @@ async function main() {
             description: "Sesiones rápidas, higiénicas y prácticamente indoloras.",
             imageUrl:
               "https://images.unsplash.com/photo-1519823551278-64ac92734fb1?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1519823551278-64ac92734fb1?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
           {
             categoryId: categories["skincare"].id,
@@ -432,6 +462,11 @@ async function main() {
             description: "Extracción ultrasónica + sérum de ácido hialurónico.",
             imageUrl:
               "https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1552693673-1bf958298935?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
         ],
       },
@@ -543,6 +578,11 @@ async function main() {
             description: "Piel satinada y tonos tierra cálidos con acabado HD.",
             imageUrl:
               "https://images.unsplash.com/photo-1516975080664-ed2fc6a32937?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1516975080664-ed2fc6a32937?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
           {
             categoryId: categories["peluqueria"].id,
@@ -550,6 +590,11 @@ async function main() {
             description: "Iluminación orgánica con protección de enlaces.",
             imageUrl:
               "https://images.unsplash.com/photo-1562322140-8baeececf3df?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1562322140-8baeececf3df?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
           {
             categoryId: categories["masajes"].id,
@@ -557,6 +602,11 @@ async function main() {
             description: "Masaje craneofacial relajante con aceites botánicos.",
             imageUrl:
               "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?auto=format&fit=crop&w=800&q=80",
+            imagesJson: JSON.stringify([
+              "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1519823551278-64ac92734fb1?auto=format&fit=crop&w=800&q=80",
+              "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=800&q=80",
+            ]),
           },
         ],
       },
